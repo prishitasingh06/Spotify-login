@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Spotify Login Bridge</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 50px; background: #121212; color: white; }
+        .code-box { background: #282828; padding: 20px; border-radius: 10px; word-break: break-all; margin: 20px 0; border: 1px solid #1DB954; color: #1DB954; font-family: monospace; }
+        button { background: #1DB954; color: white; border: none; padding: 15px 30px; border-radius: 30px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+<h1>Login Successful!</h1>
+<p>You can copy code from below to your system:</p>
+
+<div id="code" class="code-box">Searching for code...</div>
+
+<button onclick="copyCode()">Copy Code</button>
+
+<script>
+    // Extract the 'code' from the URL: https://yourpage.com/?code=AQB...
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+
+    if (code) {
+        document.getElementById('code').innerText = code;
+    } else {
+        document.getElementById('code').innerText = "No code found in URL.";
+    }
+
+    function copyCode() {
+        const text = document.getElementById('code').innerText;
+        navigator.clipboard.writeText(text);
+        alert("Code copied to clipboard!");
+    }
+</script>
+</body>
+</html>
