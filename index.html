@@ -1,38 +1,152 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Spotify Login Bridge</title>
+    <meta charset="utf-8">
+    <title>Spotify Phone Controller</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
-        body { font-family: sans-serif; text-align: center; padding: 50px; background: #121212; color: white; }
-        .code-box { background: #282828; padding: 20px; border-radius: 10px; word-break: break-all; margin: 20px 0; border: 1px solid #1DB954; color: #1DB954; font-family: monospace; }
-        button { background: #1DB954; color: white; border: none; padding: 15px 30px; border-radius: 30px; font-weight: bold; cursor: pointer; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background: #121212; color: white; text-align: center; }
+        .container { max-width: 400px; margin: auto; }
+        input { width: 100%; padding: 15px; border-radius: 25px; border: none; margin-bottom: 10px; background: #282828; color: white; box-sizing: border-box; }
+        button { background: #1DB954; color: white; border: none; padding: 15px 30px; border-radius: 25px; font-weight: bold; width: 100%; cursor: pointer; font-size: 16px; }
+        .card { background: #181818; padding: 20px; border-radius: 15px; margin-top: 20px; text-align: left; border: 1px solid #333; }
+        img { width: 100%; border-radius: 10px; margin-bottom: 15px; }
+        #status-msg { color: #b3b3b3; font-size: 14px; margin-bottom: 20px; }
     </style>
 </head>
 <body>
-<h1>Login Successful!</h1>
-<p>You can copy code from below to your system:</p>
+    <div class="container">
+        <h1>Spotify Search</h1>
+        <p id="status-msg">Initializing...</p>
 
-<div id="code" class="code-box">Searching for code...</div>
+        <!-- Section 1: Login -->
+        <div id="login-section" style="display:none;">
+            <button onclick="handleLogin()">Login with Spotify</button>
+        </div>
 
-<button onclick="copyCode()">Copy Code</button>
+        <!-- Section 2: Search -->
+        <div id="search-section" style="display:none;">
+            <input type="text" id="query" placeholder="Enter song name...">
+            <button onclick="handleSearch()">Search Song</button>
+            <div id="results"></div>
+        </div>
+    </div>
 
-<script>
-    // Extract the 'code' from the URL: https://yourpage.com/?code=AQB...
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
+    <script type="module">
+        const redirectUri = 'https://prishitasingh06.github.io/Spotify-login/';
+        
+        // Setup client ID from url
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get("code");
+        let clientId = params.get("cid");
 
-    if (code) {
-        document.getElementById('code').innerText = code;
-    } else {
-        document.getElementById('code').innerText = "No code found in URL.";
-    }
+        if (clientId) {
+            localStorage.setItem('spotify_client_id', clientId);
+        } else {
+            clientId = localStorage.getItem('spotify_client_id');
+        }
 
-    function copyCode() {
-        const text = document.getElementById('code').innerText;
-        navigator.clipboard.writeText(text);
-        alert("Code copied to clipboard!");
-    }
-</script>
+        if (!clientId) {
+            document.getElementById('status-msg').innerText = "Error: No Client ID. Re-scan QR Code.";
+        } else if (!code) {
+            // Show login button if we have ID but no code yet
+            document.getElementById('status-msg').innerText = "Ready to Sync";
+            document.getElementById('login-section').style.display = 'block';
+        } else {
+            // We have a code! Exchange for token
+            document.getElementById('status-msg').innerText = "Authenticating...";
+            initApp(code);
+        }
+
+        async function initApp(code) {
+            const accessToken = await getAccessToken(clientId, code);
+            window.accessToken = accessToken;
+            document.getElementById('status-msg').innerText = "Connected to Spotify";
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('search-section').style.display = 'block';
+        }
+
+        // Authentication for PKCE flow
+        async function handleLogin() {
+            const verifier = generateCodeVerifier(128);
+            const challenge = await generateCodeChallenge(verifier);
+            localStorage.setItem("verifier", verifier);
+
+            const params = new URLSearchParams();
+            params.append("client_id", clientId);
+            params.append("response_type", "code");
+            params.append("redirect_uri", redirectUri);
+            params.append("scope", "user-read-private user-read-email");
+            params.append("code_challenge_method", "S256");
+            params.append("code_challenge", challenge);
+
+            document.location = `https://accounts.spotify.com/authorize?${params.toString()}`;
+        }
+
+        async function getAccessToken(clientId, code) 
+        {
+            const verifier = localStorage.getItem("verifier");
+            const params = new URLSearchParams();
+            params.append("client_id", clientId);
+            params.append("grant_type", "authorization_code");
+            params.append("code", code);
+            params.append("redirect_uri", redirectUri);
+            params.append("code_verifier", verifier);
+
+            const result = await fetch("https://accounts.spotify.com/api/token", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: params
+            });
+
+            const { access_token } = await result.json();
+            return access_token;
+        }
+
+        // Search logic
+        window.handleSearch = async () => {
+            const query = document.getElementById('query').value;
+            if (!query) return;
+
+            const res = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=track&limit=1`, {
+                headers: { Authorization: `Bearer ${window.accessToken}` }
+            });
+            const data = await res.json();
+            const track = data.tracks.items[0];
+
+            if (track) {
+                document.getElementById('results').innerHTML = `
+                    <div class="card">
+                        <img src="${track.album.images[0].url}">
+                        <strong>${track.name}</strong><br>
+                        <span style="color:#b3b3b3">${track.artists[0].name}</span><br><br>
+                        <button onclick="window.open('${track.external_urls.spotify}')">Play on Spotify</button>
+                    </div>
+                `;
+            }
+        };
+
+        // PKCE (Proof Key for Code Exchange) flow
+        function generateCodeVerifier(length) {
+            let text = '';
+            let possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            for (let i = 0; i < length; i++) {
+                text += possible.charAt(Math.floor(Math.random() * possible.length));
+            }
+            return text;
+        }
+
+        async function generateCodeChallenge(codeVerifier) 
+        {
+            const data = new TextEncoder().encode(codeVerifier);
+            const digest = await window.crypto.subtle.digest('SHA-256', data);
+            return btoa(String.fromCharCode.apply(null, [...new Uint8Array(digest)]))
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=+$/, '');
+        }
+
+        window.handleLogin = handleLogin;
+    </script>
 </body>
 </html>
